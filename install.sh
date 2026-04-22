@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 echo "Starting Ubuntu setup..."
 
 #-----------------------------------------
@@ -13,7 +15,7 @@ sudo apt update && sudo apt upgrade -y
 # Basic tools
 #-----------------------------------------
 echo "Installing basic tools..."
-sudo apt install -y curl wget git ca-certificates gnupg lsb-release software-properties-common apt-transport-https
+sudo apt install -y curl wget git unzip ca-certificates gnupg lsb-release software-properties-common apt-transport-https
 
 #-----------------------------------------
 # Google Chrome
@@ -96,10 +98,30 @@ else
 fi
 
 #-----------------------------------------
+# Rust + ohcrab
+#-----------------------------------------
+echo "Installing Rust..."
+if ! command -v rustc &> /dev/null; then
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+fi
+. "$HOME/.cargo/env"
+
+echo "Installing ohcrab..."
+if ! command -v ohcrab &> /dev/null; then
+  cargo install ohcrab
+else
+  echo "ohcrab already installed."
+fi
+
+#-----------------------------------------
 # Terminator
 #-----------------------------------------
 echo "Installing Terminator..."
 sudo apt install -y terminator
+
+echo "Applying Terminator config..."
+mkdir -p "$HOME/.config/terminator"
+cp "$SCRIPT_DIR/terminator/config" "$HOME/.config/terminator/config"
 
 #-----------------------------------------
 # Zsh + Oh My Zsh
@@ -119,42 +141,38 @@ if [ "$SHELL" != "$(which zsh)" ]; then
 fi
 
 #-----------------------------------------
-# Configure .zshrc
+# Powerlevel10k
 #-----------------------------------------
-echo "Configuring .zshrc..."
-ZSHRC="$HOME/.zshrc"
-if ! grep -q 'ZSH_THEME="agnoster"' "$ZSHRC"; then
-  sed -i 's/^ZSH_THEME=.*/ZSH_THEME="agnoster"/' "$ZSHRC" || echo 'ZSH_THEME="agnoster"' >> "$ZSHRC"
+echo "Installing Powerlevel10k..."
+P10K_DIR="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/themes/powerlevel10k"
+if [ ! -d "$P10K_DIR" ]; then
+  git clone --depth=1 https://github.com/romkatv/powerlevel10k.git "$P10K_DIR"
+else
+  echo "Powerlevel10k already installed."
 fi
 
-if ! grep -q 'export DEFAULT_USER=' "$ZSHRC"; then
-  echo "export DEFAULT_USER=$USER" >> "$ZSHRC"
+#-----------------------------------------
+# Configure .zshrc and .p10k.zsh
+#-----------------------------------------
+echo "Configuring .zshrc and .p10k.zsh..."
+cp "$SCRIPT_DIR/.zshrc" "$HOME/.zshrc"
+cp "$SCRIPT_DIR/.p10k.zsh" "$HOME/.p10k.zsh"
+
+#-----------------------------------------
+# Meslo Nerd Font
+#-----------------------------------------
+echo "Installing Meslo Nerd Font..."
+FONT_DIR="$HOME/.local/share/fonts"
+mkdir -p "$FONT_DIR"
+if ! ls "$FONT_DIR"/MesloLG*NerdFont* &> /dev/null; then
+  TMP_ZIP="$(mktemp --suffix=.zip)"
+  wget -q -O "$TMP_ZIP" https://github.com/ryanoasis/nerd-fonts/releases/latest/download/Meslo.zip
+  unzip -o -q "$TMP_ZIP" -d "$FONT_DIR"
+  rm -f "$TMP_ZIP"
+  fc-cache -f "$FONT_DIR"
+else
+  echo "Meslo Nerd Font already installed."
 fi
-
-#-----------------------------------------
-# Powerline fonts
-#-----------------------------------------
-echo "Installing Powerline fonts..."
-sudo apt-get install -y fonts-powerline
-
-#-----------------------------------------
-# Set terminal font (Monospace, size 11)
-#-----------------------------------------
-# echo "Setting Terminator font to Monospace 11..."
-# TERMINATOR_CONFIG="$HOME/.config/terminator/config"
-# mkdir -p "$(dirname "$TERMINATOR_CONFIG")"
-# if [ ! -f "$TERMINATOR_CONFIG" ]; then
-#   cat <<EOF > "$TERMINATOR_CONFIG"
-# [global_config]
-#   title_font = Monospace 11
-# [profiles]
-#   [[default]]
-#     font = Monospace 11
-# EOF
-# else
-#   sed -i '/font =/d' "$TERMINATOR_CONFIG"
-#   echo "    font = Monospace 11" >> "$TERMINATOR_CONFIG"
-# fi
 
 #-----------------------------------------
 # Finish
